@@ -145,4 +145,18 @@ public class WarrantyEvaluatorTests
 
         Assert.True(result.IsApproved);
     }
+
+    // 6. Artık yıl: 29 Şubat'ta teslim edilen aracın garantisi 28 Şubat'ta biter
+    [Theory]
+    [InlineData(2026, 2, 28, true)]
+    [InlineData(2026, 3, 1, false)]
+    public void Leap_Day_Delivery_Warranty_Ends_On_February_28(int year, int month, int day, bool expected)
+    {
+        var claim = new WarrantyClaim(
+            new DateOnly(2024, 2, 29), new DateOnly(year, month, day), 20_000, true, [Turbo]);
+
+        var result = _sut.Evaluate(claim);
+
+        Assert.Equal(expected, result.IsApproved);
+    }
 }
