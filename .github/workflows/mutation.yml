@@ -1,0 +1,29 @@
+name: mutation-tests
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  stryker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # --since için tüm geçmiş gerekir
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - run: dotnet tool restore
+
+      - name: Mutasyon testi
+        working-directory: tests/WarrantyLab.Tests
+        run: dotnet stryker --since:refs/remotes/origin/main
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stryker-report
+          path: '**/StrykerOutput/**/reports/*'
