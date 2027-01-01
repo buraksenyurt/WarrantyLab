@@ -12,9 +12,12 @@ jobs:
         with:
           fetch-depth: 0   # --since için tüm geçmiş gerekir
 
+      # Projeler .NET 11 hedefler, Stryker.NET ise .NET 10 çalışma zamanı ister
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: |
+            10.0.x
+            11.0.x
 
       - run: dotnet tool restore
 
