@@ -6,6 +6,8 @@ public class WarrantyEvaluatorTests
 {
     private static readonly DateOnly Delivery = new(2025, 3, 15);
     private static readonly RepairItem Turbo = new("Turbo", PartCategory.Engine, 10_000m);
+    // Yeni bir parça daha ekledik
+    private static readonly RepairItem Sensor = new("Oksijen sensörü", PartCategory.Electronics, 4_000m);
     private static readonly RepairItem BrakePad = new("Fren balatası", PartCategory.Wear, 3_000m);
 
     private readonly WarrantyEvaluator _sut = new();
@@ -81,4 +83,66 @@ public class WarrantyEvaluatorTests
     public void Failure_Before_Delivery_Throws()
         => Assert.Throws<ArgumentException>(
             () => _sut.Evaluate(CreateClaim(Delivery.AddDays(-1))));
+
+    // 1. Sınır değerler: son gün ve son kilometre garantiye dahildir
+    [Theory]
+    [InlineData(0, 20_000, true)]
+    [InlineData(1, 20_000, false)]
+    [InlineData(-30, 60_000, true)]
+    [InlineData(-30, 60_001, false)]
+    public void Warranty_Limits_Are_Inclusive(int daysAfterEnd, int mileage, bool expected)
+    {
+        var failureDate = Delivery.AddYears(2).AddDays(daysAfterEnd);
+
+        var result = _sut.Evaluate(CreateClaim(failureDate, mileage));
+
+        Assert.Equal(expected, result.IsApproved);
+    }
+
+    // 2. Ret nedeni ve tutarlar da sözleşmenin parçasıdır
+    [Fact]
+    public void Rejection_Carries_Correct_Reason()
+    {
+        var expired = _sut.Evaluate(CreateClaim(Delivery.AddYears(3)));
+        var overdue = _sut.Evaluate(CreateClaim(maintenance: false));
+        var wearOnly = _sut.Evaluate(CreateClaim(items: BrakePad));
+
+        Assert.Equal(new WarrantyResult(false, RejectionReason.OutOfWarranty, 0m, 0m), expired);
+        Assert.Equal(new WarrantyResult(false, RejectionReason.MaintenanceOverdue, 0m, 0m), overdue);
+        Assert.Equal(new WarrantyResult(false, RejectionReason.NoCoveredItem, 0m, 0m), wearOnly);
+    }
+
+    // 3. Birden fazla kalem: toplam alınmalı, aşınan parça hariç tutulmalı
+    [Fact]
+    public void Only_Covered_Items_Are_Summed()
+    {
+        var result = _sut.Evaluate(CreateClaim(items: [Turbo, Sensor, BrakePad]));
+
+        Assert.Equal(14_000m, result.CoveredAmount);
+        Assert.Equal(0m, result.CustomerShare);
+    }
+
+    // 4. Katkı payı: eşik, oran ve üst sınır kesin tutarla doğrulanır
+    [Theory]
+    [InlineData(40_000, 10_000, 0)]
+    [InlineData(40_001, 10_000, 2_000)]
+    [InlineData(50_000, 100_000, 5_000)]
+    public void Customer_Share_Is_Calculated_Exactly(int mileage, int price, int expectedShare)
+    {
+        var item = new RepairItem("Şanzıman", PartCategory.Engine, price);
+
+        var result = _sut.Evaluate(CreateClaim(mileage: mileage, items: item));
+
+        Assert.Equal(expectedShare, result.CustomerShare);
+        Assert.Equal(price - expectedShare, result.CoveredAmount);
+    }
+
+    // 5. Doğrulama kurallarının sınırları: 0 km ve teslim günü geçerlidir
+    [Fact]
+    public void Failure_On_Delivery_Day_With_Zero_Mileage_Is_Valid()
+    {
+        var result = _sut.Evaluate(CreateClaim(Delivery, mileage: 0));
+
+        Assert.True(result.IsApproved);
+    }
 }
